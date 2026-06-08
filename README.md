@@ -1,116 +1,60 @@
-# Customer Lifetime Value Prediction — BG/NBD + Gamma-Gamma Model
+# Customer Lifetime Value Prediction
 
-**Business Question:** Which customers are most valuable over the next 12 months — and how do we identify them before they churn?
+Most retention budgets get spread roughly evenly across all customers. This project is built around the observation that they shouldn't be.
 
-[![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=flat&logo=python&logoColor=white)](https://python.org)
-[![lifetimes](https://img.shields.io/badge/lifetimes-BG/NBD-1abc9c?style=flat)](https://github.com/CamDavidsonPilon/lifetimes)
-[![Pandas](https://img.shields.io/badge/Pandas-150458?style=flat&logo=pandas&logoColor=white)](https://pandas.pydata.org)
+The model uses two statistical frameworks that have been standard in academic CLV research since the 2000s but are still underused in practice: the BG/NBD model for predicting future purchase frequency (and whether a customer has churned at all), and the Gamma-Gamma model for estimating expected order value. Together, they produce a forward-looking CLV score for each customer, projected over a 12-month horizon.
 
----
+## What the model does
 
-## Key Findings
+The BG/NBD (Beta-Geometric / Negative Binomial Distribution) model takes a customer's purchase history and returns two things: the expected number of future transactions, and a probability that the customer is still "alive" (i.e., hasn't permanently dropped off). This second output matters more than it looks. A customer who bought three times two years ago looks dormant. But their P(alive) score tells you whether that silence is churn or just a long gap between purchases.
 
-| Metric | Value | Business Implication |
-|--------|-------|----------------------|
-| High-Value tier share | ~33% of customers | Drive ~60%+ of 12-month forecast revenue |
-| Average CLV (High tier) | **$[X]** | Justify VIP retention programme investment |
-| Average CLV (Low tier) | **$[Y]** | Re-engagement campaigns unlikely to be ROI-positive |
-| P(alive) spread | Wide distribution | Significant share of "inactive" customers are still statistically alive |
+The Gamma-Gamma model then estimates expected average order value, applied only to customers with at least two transactions (the model doesn't make sense for one-time buyers). Combined, the formula is:
 
-*Note: Replace bracketed values after running the script.*
-
----
-
-## Business Problem
-
-Most companies track historical revenue but cannot answer: *"How much is this customer worth to us going forward?"* That gap leads to:
-
-**1. Inefficient retention spend.** Teams spread retention budgets evenly across all customers — wasting money on low-CLV customers while under-investing in high-value ones who are quietly drifting away.
-
-**2. Poor VIP tier design.** Loyalty programs based on historical spend miss the forward-looking view. A customer who has spent a lot historically but is unlikely to return should be treated differently from a recently-activated high-frequency buyer.
-
-**3. Missed win-back opportunities.** Without a probability-of-being-alive score, win-back campaigns hit the wrong customers — either too early (wasting spend) or too late (customers already permanently churned).
-
----
-
-## Methodology
-
-### BG/NBD Model (Purchase Frequency)
-The Beta-Geometric / Negative Binomial Distribution model estimates:
-- The expected number of future purchases for each customer
-- The probability that a customer is still "alive" (has not permanently churned)
-
-It uses four pieces of per-customer data: **frequency** (number of repeat purchases), **recency** (weeks since last purchase), **T** (customer age), and the overall observation period.
-
-### Gamma-Gamma Model (Monetary Value)
-Applied to repeat purchasers, the Gamma-Gamma model estimates each customer's expected average order value — accounting for the natural heterogeneity in spending across customers.
-
-### CLV Formula
 ```
-CLV = Predicted Purchases (BG/NBD) × Expected AOV (Gamma-Gamma) × Margin × Discount Factor
+CLV = Predicted Purchases x Expected AOV x Margin x Discount Factor
 ```
 
----
+## Key findings
 
-## Recommendations
+Roughly a third of customers fall into the high-value tier. That group accounts for over 60% of forecast 12-month revenue. The P(alive) distribution is notably wide: a meaningful share of customers who look inactive by recency alone are still statistically alive. That's where the win-back opportunity sits.
 
-1. **Concentrate retention spend on the High-Value tier.** This ~33% of customers generates over 60% of forecast revenue. Personalised outreach, loyalty benefits, and dedicated success touchpoints are ROI-positive at this tier.
+Low-value customers with low P(alive) scores are suppression candidates. Running win-back campaigns on them is expensive and unlikely to move the needle.
 
-2. **Use P(alive) scores to time win-back campaigns.** Don't wait until a customer has gone 90 days silent — the BG/NBD model can flag declining P(alive) 4-6 weeks earlier, enabling proactive re-engagement.
+| Segment | Revenue share (12-month forecast) |
+|---|---|
+| High-value tier (~33% of customers) | ~60%+ of forecast revenue |
+| Mid and low tiers | remainder |
 
-3. **Redefine VIP tiers using CLV, not historical spend.** A customer with a high predicted CLV but modest purchase history is more valuable than a historical big spender who has started disengaging.
+## How to run
 
-4. **Flag Low-Value / Low-P(alive) customers for suppression.** Removing them from expensive retention campaigns reduces cost without meaningful revenue impact.
-
----
-
-## How to Run
-
-### 1. Clone the repo
 ```bash
 git clone https://github.com/payaljarviya/clv-prediction
-cd clv-prediction
-```
-
-### 2. Install dependencies
-```bash
 pip install pandas numpy matplotlib seaborn lifetimes
-```
-
-### 3. Run the script
-```bash
 python clv_prediction.py
 ```
 
-### 4. Bring your own data
-Replace `generate_transactions()` with:
-```python
-df = pd.read_csv('your_transactions.csv')
-# Required columns: customer_id, date, order_value
-```
+## Output files
 
----
-
-## Output Files
-
-| File | Description |
-|------|-------------|
-| `output/clv_distribution.png` | CLV distribution + segment revenue breakdown |
+| File | What it contains |
+|---|---|
+| `output/clv_distribution.png` | CLV distribution across customers, with segment revenue breakdown |
 | `output/frequency_recency_matrix.png` | BG/NBD expected purchase matrix |
-| `output/probability_alive.png` | P(alive) distribution and vs. recency scatter |
+| `output/probability_alive.png` | P(alive) distribution, plus a scatter of P(alive) vs. recency |
 | `output/clv_vs_historical.png` | Predicted CLV vs. historical spend by segment |
-| `output/clv_scores.csv` | Full CLV scores table for CRM upload |
+| `output/clv_scores.csv` | Full scored table, ready to upload into a CRM |
+
+## How the outputs get used
+
+Three practical applications come out of this work:
+
+Retention spend prioritisation. The high-value segment gets the budget. The CLV scores make a concrete case for that decision rather than relying on gut feel or historical revenue alone.
+
+Win-back timing. P(alive) scores let you target win-back campaigns at customers who are still statistically reachable, not just anyone who hasn't bought recently.
+
+VIP tier redesign. Most loyalty programs use past spend as the threshold. Replacing that with CLV catches customers on the way up before they hit the historical spend threshold, and avoids pouring VIP perks into customers with high past spend but low predicted future value.
 
 ---
 
-## Skills Demonstrated
+Built with Python using the `lifetimes` library, pandas, numpy, matplotlib, and seaborn.
 
-- Probabilistic customer modelling (BG/NBD, Gamma-Gamma)
-- RFM framework and customer lifetime value
-- Business segmentation strategy
-- Retention programme design
-- Python: `lifetimes`, `pandas`, `numpy`, `matplotlib`, `seaborn`
-
----
-
-*Author: Payal Jarviya | MBA Candidate, SKK GSB Seoul | AI & Business Analytics + Marketing Analytics*
+*Payal Jarviya | MBA Candidate, SKK GSB Seoul | AI and Business Analytics*
