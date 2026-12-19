@@ -109,7 +109,7 @@ def build_rfm_summary(df):
 def fit_bgnbd(rfm):
     bgf = BetaGeoFitter(penalizer_coef=0.01)
     bgf.fit(rfm['frequency'], rfm['recency'], rfm['T'])
-    print(f"\nBG/NBD fitted  |  log-likelihood: {bgf.log_likelihood_:.2f}")
+    print(f"\nBG/NBD fitted  |  params: r={bgf.params_['r']:.3f} alpha={bgf.params_['alpha']:.3f} a={bgf.params_['a']:.3f} b={bgf.params_['b']:.3f}")
     return bgf
 
 
@@ -117,7 +117,7 @@ def fit_bgnbd(rfm):
 def fit_ggf(rfm):
     ggf = GammaGammaFitter(penalizer_coef=0.001)
     ggf.fit(rfm['frequency'], rfm['monetary_value'])
-    print(f"Gamma-Gamma fitted  |  log-likelihood: {ggf.log_likelihood_:.2f}")
+    print(f"Gamma-Gamma fitted  |  params: p={ggf.params_['p']:.3f} q={ggf.params_['q']:.3f} v={ggf.params_['v']:.3f}")
     return ggf
 
 
@@ -199,7 +199,8 @@ def plot_clv_distribution(rfm):
 def plot_frequency_recency_matrix(rfm, bgf):
     fig, ax = plt.subplots(figsize=(10, 7))
     from lifetimes.plotting import plot_frequency_recency_matrix as pfr_matrix
-    pfr_matrix(bgf, ax=ax, cmap='YlOrRd', max_frequency=20, max_recency=365)
+    plt.sca(ax)   # older/newer lifetimes builds differ on whether ax= is accepted
+    pfr_matrix(bgf, cmap='YlOrRd', max_frequency=20, max_recency=365)
     ax.set_title('Expected Future Purchases — Frequency × Recency Matrix\n'
                  '(Brighter = higher predicted purchases in next 90 days)', fontsize=12)
     plt.tight_layout()
@@ -212,9 +213,9 @@ def plot_probability_alive(rfm, bgf):
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
     # P(alive) distribution
-    p_alive = bgf.conditional_probability_alive(
+    p_alive = pd.Series(np.asarray(bgf.conditional_probability_alive(
         rfm['frequency'], rfm['recency'], rfm['T']
-    )
+    )).ravel(), index=rfm.index)
     ax = axes[0]
     ax.hist(p_alive, bins=30, color=TEAL, edgecolor='white')
     ax.set_xlabel('Probability Customer is Still Active')
